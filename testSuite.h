@@ -8,7 +8,7 @@
 BEGIN_JUCE_MODULE_DECLARATION
 ID:               testSuite
 vendor:           bgporter
-version:          1.0.0
+version:          1.1.0
 name:             TestSuite
 description:      An extension to JUCE's UnitTest system.
 website:          https://github.com/bgporter/testSuite
@@ -126,6 +126,20 @@ class TestSuite : public juce::UnitTest
     inline static const juce::String RandomSeed{"--randomTestSeed"};
 
     /**
+     * @brief What happened during a call to `runAllTestsWithResults()`.
+     */
+    struct RunResults
+    {
+        /// false if the app should exit immediately (cmdline flag `--quitAfterTests`)
+        bool continueRunning{true};
+        /// number of test results reported by the runner (one per `beginTest()`
+        /// section, including each `test()` call); 0 if no tests ran.
+        int numTestsRun{0};
+        /// total number of failed expectations across all tests that ran.
+        int numFailures{0};
+    };
+
+    /**
      * @brief Load and run all of the unit tests defined in this project.
      *
      * Meant to be called from the top of your app's `initialise()`
@@ -158,6 +172,10 @@ class TestSuite : public juce::UnitTest
      *               // ...rest of initialise code...
      *          }
      *
+     * To find out how many tests ran and failed (e.g. to set the process
+     * exit code after `--quitAfterTests`), call `runAllTestsWithResults()`
+     * instead.
+     *
      * @param commandLine   as defined above
      * @return true         to tell application to continue normally
      * @return false        to tell application it should exit immediately.
@@ -165,11 +183,37 @@ class TestSuite : public juce::UnitTest
 
     static bool runAllTests(const juce::String &commandLine)
     {
-        bool continueRunning{true};
+        return runAllTestsWithResults(commandLine).continueRunning;
+    }
+
+    /**
+     * @brief Same as `runAllTests()`, with the same command line flags and
+     * defaults, but also reports how many tests ran and how many failed.
+     *
+     * e.g., to exit with a code a script can check:
+     *
+     *          void MyApplication::initialise (const String& commandLine)
+     *          {
+     *               const auto results { TestSuite::runAllTestsWithResults (commandLine) };
+     *               if (! results.continueRunning)
+     *               {
+     *                   setApplicationReturnValue (results.numFailures > 0 ? 1 : 0);
+     *                   quit ();
+     *                   return;
+     *               }
+     *               // ...rest of initialise code...
+     *          }
+     *
+     * @param commandLine   as defined for `runAllTests()`
+     * @return RunResults
+     */
+    static RunResults runAllTestsWithResults(const juce::String &commandLine)
+    {
+        RunResults results;
 #if RUN_UNIT_TESTS
         bool runTests{false};
         juce::StringArray commands{juce::StringArray::fromTokens(commandLine, true)};
-        continueRunning = (-1 == commands.indexOf(TestSuite::QuitAfterTests, true));
+        results.continueRunning = (-1 == commands.indexOf(TestSuite::QuitAfterTests, true));
         bool logPasses{-1 != commands.indexOf(TestSuite::LogPasses, true)};
         bool assertOnFail{true};
         juce::int64 randomSeed{0};
@@ -198,9 +242,16 @@ class TestSuite : public juce::UnitTest
             testRunner.setAssertOnFailure(assertOnFail);
             testRunner.setPassesAreLogged(logPasses);
             testRunner.runAllTests(randomSeed);
+
+            results.numTestsRun = testRunner.getNumResults();
+            for (int i{0}; i < results.numTestsRun; ++i)
+            {
+                if (auto *result{testRunner.getResult(i)}; result != nullptr)
+                    results.numFailures += result->failures;
+            }
         }
 #endif
-        return continueRunning;
+        return results;
     }
 
   private:

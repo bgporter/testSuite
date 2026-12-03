@@ -13,3 +13,7 @@ Until I have an opportunity to create more thorough documentation than you'll fi
 ### 1.0.0 
 
 First public release, 26 Sep 2022
+
+### 1.1.0
+
+Added `runAllTestsWithResults()`, which also reports the number of tests run and failed (e.g. for a `--quitAfterTests` exit code), 3 Dec 2026
